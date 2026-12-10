@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { parseInput } from '../utils/parser';
+import { ExamplesModal } from './ExamplesModal';
 import type { ParsedInput, MastersetInfo, PokemonIdentifier } from '../types/pokemon';
 
 interface ManualInputProps {
@@ -15,6 +16,7 @@ export function ManualInput({ onPokemonListChange, disabled = false, externalInp
   const [allowDuplicates, setAllowDuplicates] = useState(true);
   const [parsedResult, setParsedResult] = useState<ParsedInput | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [showExamples, setShowExamples] = useState(false);
   const isExternalRef = useRef(false);
 
   useEffect(() => {
@@ -144,8 +146,13 @@ export function ManualInput({ onPokemonListChange, disabled = false, externalInp
           <button onClick={() => handleExampleClick('1; 4; 7; 25')} className="example-button">
             1; 4; 7; 25
           </button>
+          <button onClick={() => setShowExamples(true)} className="example-button example-button-primary">
+            📖 Mais Exemplos
+          </button>
         </div>
       </div>
+
+      {showExamples && <ExamplesModal onClose={() => setShowExamples(false)} />}
     </div>
   );
 }
