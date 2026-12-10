@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { ModeSelector } from './ModeSelector';
 import { SelectionModeSelector } from './SelectionModeSelector';
 import { ManualInput } from './ManualInput';
@@ -28,6 +28,8 @@ export function PokemonGenerator() {
   const [mastersetInput, setMastersetInput] = useState<string | undefined>(undefined);
   const [currentPage, setCurrentPage] = useState(0);
   const [onlyPokemon, setOnlyPokemon] = useState(false);
+  const [progress, setProgress] = useState<{ percent: number; label: string } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const filteredPokemonList = onlyPokemon
     ? pokemonList.filter(id => !id.startsWith('t:') && !id.startsWith('e:'))
@@ -102,17 +104,23 @@ export function PokemonGenerator() {
       return;
     }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsGenerating(true);
     setGenerateError(null);
+    setProgress({ percent: 0, label: 'Preparando...' });
 
     try {
-      const pdfBytes = await generatePDF(filteredPokemonList, config, filteredMastersetInfo, uniquePositionMap);
-      
+      const pdfBytes = await generatePDF(filteredPokemonList, config, filteredMastersetInfo, uniquePositionMap, {
+        signal: controller.signal,
+        onProgress: (percent, label) => setProgress({ percent, label }),
+      });
+
       // Criar blob e download
       const arrayBuffer = new ArrayBuffer(pdfBytes.length);
       const uint8Array = new Uint8Array(arrayBuffer);
       uint8Array.set(pdfBytes);
-      
+
       const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -123,11 +131,18 @@ export function PokemonGenerator() {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error('Erro ao gerar PDF:', error);
       setGenerateError(`Erro ao gerar PDF: ${error}`);
     } finally {
       setIsGenerating(false);
+      setProgress(null);
+      abortRef.current = null;
     }
+  };
+
+  const handleCancelGeneration = () => {
+    abortRef.current?.abort();
   };
 
   const renderSelectionModeContent = () => {
@@ -211,7 +226,7 @@ export function PokemonGenerator() {
       <div className="generator-header">
         <h1>🎮 Gerador de PDF Personalizado</h1>
         <p>Crie sua Pokédex personalizada com os Pokémon que você escolher</p>
-        <button 
+        <button
           className="help-button"
           onClick={() => setShowHelp(true)}
           title="Ajuda"
@@ -225,7 +240,7 @@ export function PokemonGenerator() {
           <div className="help-modal" onClick={(e) => e.stopPropagation()}>
             <button className="help-modal-close" onClick={() => setShowHelp(false)}>×</button>
             <h2>📖 Como Usar</h2>
-            
+
             <div className="help-section">
               <h3>Modos de Seleção</h3>
               <ul>
@@ -312,13 +327,33 @@ export function PokemonGenerator() {
 
         <div className="generator-main">
           <div className="generator-actions">
-            <button
-              onClick={handleGeneratePDF}
-              disabled={isGenerating || pokemonList.length === 0}
-              className={`generate-button ${isGenerating ? 'generating' : ''}`}
-            >
-              {isGenerating ? 'Gerando PDF...' : '📥 Gerar PDF'}
-            </button>
+            <div className="generator-actions" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              {isGenerating && progress ? (
+                <div style={{ width: '100%', maxWidth: 420, textAlign: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, fontSize: 14, marginBottom: 8 }}>
+                    <span>{progress.label}</span>
+                    <strong>{progress.percent}%</strong>
+                  </div>
+                  <div style={{ height: 12, background: 'rgba(128,128,128,0.25)', borderRadius: 6, overflow: 'hidden' }}>
+                    <div style={{ width: `${progress.percent}%`, height: '100%', background: 'linear-gradient(90deg, #667eea, #764ba2)', transition: 'width 0.2s' }} />
+                  </div>
+                  <button
+                    onClick={handleCancelGeneration}
+                    style={{ marginTop: 16, padding: '12px 32px', border: 'none', borderRadius: 10, background: '#e53935', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    ✕ Cancelar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={handleGeneratePDF}
+                  disabled={filteredPokemonList.length === 0}
+                  className="generate-button"
+                >
+                  📥 Gerar PDF
+                </button>
+              )}
+            </div>
           </div>
 
           {generateError && (

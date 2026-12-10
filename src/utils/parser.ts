@@ -96,8 +96,8 @@ async function parseItem(item: string): Promise<PokemonIdentifier | null> {
     for (const part of parts) {
       const c = classifyPart(part);
       if (c.type === 'form') {
-        // Combinar "mega" + "x"/"y" → "megax"/"megay"
-        if ((c.value === 'megax' || c.value === 'megay') && formParts.length > 0 && formParts[formParts.length - 1] === 'mega') {
+        // Combinar "mega" + "x"/"y"/"z" → "megax"/"megay"/"megaz"
+        if ((c.value === 'megax' || c.value === 'megay' || c.value === 'megaz') && formParts.length > 0 && formParts[formParts.length - 1] === 'mega') {
           formParts[formParts.length - 1] = c.value;
         } else {
           formParts.push(c.value);

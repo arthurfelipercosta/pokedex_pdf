@@ -3058,9 +3058,9 @@
   "359": {
     "formas": [
       {
-        "id": "mega-z",
-        "imagem": "0359-mega-z.png",
-        "nome": "Absol (mega-z)",
+        "id": "megaz",
+        "imagem": "0359-megaz.png",
+        "nome": "Mega Absol Z",
         "tipos": [
           "dark"
         ]
@@ -3934,9 +3934,9 @@
   "445": {
     "formas": [
       {
-        "id": "mega-z",
-        "imagem": "0445-mega-z.png",
-        "nome": "Garchomp (mega-z)",
+        "id": "megaz",
+        "imagem": "0445-megaz.png",
+        "nome": "Mega Garchomp Z",
         "tipos": [
           "dragon",
           "earth"
@@ -3973,9 +3973,9 @@
   "448": {
     "formas": [
       {
-        "id": "mega-z",
-        "imagem": "0448-mega-z.png",
-        "nome": "Lucario (mega-z)",
+        "id": "megaz",
+        "imagem": "0448-megaz.png",
+        "nome": "Mega Lucario Z",
         "tipos": [
           "fight",
           "steel"

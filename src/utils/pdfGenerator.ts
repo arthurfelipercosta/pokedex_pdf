@@ -4,6 +4,11 @@ import type { PDFConfig, MastersetInfo, PokemonIdentifier, Pokedex } from '../ty
 import { PAGE_SIZES } from '../data/constants';
 import { parseIdentifier, getImagePath, getPokemonDisplayName, getPokemonTypes, isSpecialCard, parseSpecialCard, getSpecialCardLabel, getEnergyImageSlug, getEnergyImagePath } from '../utils/pokemonId';
 
+export interface GenerateOptions {
+  signal?: AbortSignal;
+  onProgress?: (percent: number, label: string) => void;
+}
+
 export class PDFGenerator {
   private pdfDoc: PDFDocument | null = null;
   private config: PDFConfig;
@@ -93,12 +98,14 @@ export class PDFGenerator {
     }
   };
 
-  private async carregarEmLotes<T>(items: T[], loader: (item: T) => Promise<any>, tamanhoLote = 25): Promise<any[]> {
+  private async carregarEmLotes<T>(items: T[], loader: (item: T) => Promise<any>, tamanhoLote = 25, signal?: AbortSignal, onLote?: (feitos: number) => void): Promise<any[]> {
     const resultados: any[] = [];
     for (let i = 0; i < items.length; i += tamanhoLote) {
+      if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
       const lote = items.slice(i, i + tamanhoLote);
       const resultadosLote = await Promise.all(lote.map(loader));
       resultados.push(...resultadosLote);
+      onLote?.(resultados.length);
     }
     return resultados;
   }
@@ -298,7 +305,7 @@ export class PDFGenerator {
         }
       }
 
-      const image = this.imagensCache.get(`${id}-${globalIndex}`);
+      const image = this.imagensCache.get(id);
       if (image) {
         const iconSpace = this.config.showTypeIcons ? 35 : 0;
         const nameSpace = this.config.showNames ? 18 : 0;
@@ -348,30 +355,46 @@ export class PDFGenerator {
     }
   }
 
-  async generate(pokemonList: PokemonIdentifier[]): Promise<Uint8Array> {
+  async generate(pokemonList: PokemonIdentifier[], options: GenerateOptions = {}): Promise<Uint8Array> {
+    const { signal, onProgress } = options;
+    const checarCancelamento = () => {
+      if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+    };
+
+    onProgress?.(0, 'Preparando...');
     await this.initialize();
 
     if (!this.pdfDoc) {
       throw new Error('PDF document not initialized');
     }
 
-    const imagensCarregadas = await this.carregarEmLotes(pokemonList, (id) => this.loadPokemonImage(id));
-    this.imagensCache = new Map(pokemonList.map((id, idx) => [`${id}-${idx}`, imagensCarregadas[idx]]));
+    const idsUnicos = [...new Set(pokemonList.filter((id) => !isSpecialCard(id)))];
+    const imagens = await this.carregarEmLotes(idsUnicos, (id) => this.loadPokemonImage(id), 25, signal, (feitos) => {
+      onProgress?.(Math.round((feitos / idsUnicos.length) * 70), `Carregando imagens ${feitos} de ${idsUnicos.length}`);
+    });
+    this.imagensCache = new Map(idsUnicos.map((id, idx) => [id, imagens[idx]]));
 
     const itemsPerPage = this.config.gridRows * this.config.gridCols;
     const pages = Math.ceil(pokemonList.length / itemsPerPage);
 
     for (let i = 0; i < pages; i++) {
+      checarCancelamento();
       const startIndex = i * itemsPerPage;
       const pagePokemon = pokemonList.slice(startIndex, startIndex + itemsPerPage);
       await this.addPage(pagePokemon, startIndex);
+      onProgress?.(70 + Math.round(((i + 1) / pages) * 29), `Montando páginas ${i + 1}/${pages}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
 
-    return await this.pdfDoc.save();
+    checarCancelamento();
+    onProgress?.(99, 'Salvando PDF...');
+    const bytes = await this.pdfDoc.save();
+    onProgress?.(100, 'Concluído');
+    return bytes;
   }
 }
 
-export async function generatePDF(pokemonList: PokemonIdentifier[], config: PDFConfig, mastersetInfo?: MastersetInfo | null, uniquePositionMap?: Map<string, number>): Promise<Uint8Array> {
+export async function generatePDF(pokemonList: PokemonIdentifier[], config: PDFConfig, mastersetInfo?: MastersetInfo | null, uniquePositionMap?: Map<string, number>, options?: GenerateOptions): Promise<Uint8Array> {
   const generator = new PDFGenerator(config, mastersetInfo, uniquePositionMap);
-  return await generator.generate(pokemonList);
+  return await generator.generate(pokemonList, options);
 }
